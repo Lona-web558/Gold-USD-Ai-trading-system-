@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gold/USD AI Trading Bot</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0a0e27;
+            --bg-card: #141b3d;
+            --accent-gold: #ffd700;
+            --accent-green: #00ff88;
+            --accent-red: #ff3366;
+            --text-primary: #ffffff;
+            --text-secondary: #8b92b8;
+        }
+
+        body {
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+        }
+
+        .trading-header {
+            background: linear-gradient(135deg, var(--bg-card) 0%, #1a2347 100%);
+            padding: 2rem 0;
+            border-bottom: 2px solid var(--accent-gold);
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .price-display {
+            font-size: 3rem;
+            font-weight: bold;
+            color: var(--accent-gold);
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+
+        .price-change {
+            font-size: 1.2rem;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            display: inline-block;
+        }
+
+        .price-up {
+            background: rgba(0, 255, 136, 0.2);
+            color: var(--accent-green);
+        }
+
+        .price-down {
+            background: rgba(255, 51, 102, 0.2);
+            color: var(--accent-red);
+        }
+
+        .chart-container {
+            background: rgba(20, 27, 61, 0.6);
+            border-radius: 10px;
+            padding: 1rem;
+            height: 300px;
+            position: relative;
+        }
+
+        .trade-button {
+            padding: 1rem 2rem;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+        }
+
+        .btn-buy {
+            background: linear-gradient(135deg, var(--accent-green), #00cc70);
+            color: white;
+        }
+
+        .btn-buy:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 20px rgba(0, 255, 136, 0.4);
+        }
+
+        .btn-sell {
+            background: linear-gradient(135deg, var(--accent-red), #cc0044);
+            color: white;
+        }
+
+        .btn-sell:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 20px rgba(255, 51, 102, 0.4);
+        }
+
+        .ai-signal {
+            padding: 1.5rem;
+            border-radius: 10px;
+            margin: 1rem 0;
+            border-left: 4px solid;
+            animation: fadeIn 0.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .signal-buy {
+            background: rgba(0, 255, 136, 0.1);
+            border-color: var(--accent-green);
+        }
+
+        .signal-sell {
+            background: rgba(255, 51, 102, 0.1);
+            border-color: var(--accent-red);
+        }
+
+        .signal-hold {
+            background: rgba(255, 215, 0, 0.1);
+            border-color: var(--accent-gold);
+        }
+
+        .trade-history {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .trade-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 1rem;
+            margin: 0.5rem 0;
+            border-radius: 8px;
+            border-left: 3px solid;
+        }
+
+        .stat-box {
+            text-align: center;
+            padding: 1.5rem;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        .stat-label {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            text-transform: uppercase;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .status-active {
+            background: var(--accent-green);
+        }
+
+        .status-inactive {
+            background: #666;
+        }
+
+        canvas {
+            max-width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="trading-header">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-6">
+                    <h1><i class="fas fa-robot me-2"></i>Gold/USD AI Trading Bot</h1>
+                    <p class="text-secondary mb-0">
+                        <span class="status-indicator" id="statusIndicator"></span>
+                        <span id="statusText">Bot Inactive - Click Start to Begin</span>
+                    </p>
+                </div>
+                <div class="col-md-6 text-end">
+                    <div id="priceDisplay" style="display: none;">
+                        <div class="price-display" id="currentPrice">$2,650.00</div>
+                        <div class="price-change price-up" id="priceChange">
+                            <i class="fas fa-arrow-up"></i> +$12.50 (0.47%)
+                        </div>
+                        <div class="mt-3">
+                            <button class="btn btn-lg trade-button btn-sell" onclick="stopBot()" style="font-size: 1.2rem; padding: 1rem 2rem;">
+                                <i class="fas fa-stop me-2"></i>Stop Bot
+                            </button>
+                        </div>
+                    </div>
+                    <div id="startContainer">
+                        <button class="btn btn-lg trade-button btn-buy" onclick="startBot()" style="font-size: 1.5rem; padding: 1.5rem 3rem;">
+                            <i class="fas fa-play me-2"></i>Start Trading Bot
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container my-5">
+        <div class="row">
+            <!-- Price Chart -->
+            <div class="col-lg-8 mb-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title"><i class="fas fa-chart-line me-2"></i>Live Price Chart</h5>
+                        <div class="chart-container">
+                            <canvas id="priceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Trading Controls -->
+                <div class="card mt-4">
+                    <div class="card-body">
+                        <h5 class="card-title"><i class="fas fa-exchange-alt me-2"></i>Trading Panel</h5>
+                        
+                        <!-- Auto Trading Toggle -->
+                        <div class="alert alert-info mb-4">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="autoTradingToggle" onchange="toggleAutoTrading()">
+                                <label class="form-check-label" for="autoTradingToggle">
+                                    <strong>Enable Auto-Trading</strong> - Bot will automatically follow AI signals
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <div class="row mt-4">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Trade Amount (oz)</label>
+                                <input type="number" class="form-control" id="tradeAmount" value="1" min="0.1" step="0.1">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Trade Type</label>
+                                <select class="form-select" id="tradeType">
+                                    <option value="market">Market Order</option>
+                                    <option value="limit">Limit Order</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-6">
+                                <button class="trade-button btn-buy w-100" onclick="executeTrade('buy')">
+                                    <i class="fas fa-arrow-up me-2"></i>Buy
+                                </button>
+                            </div>
+                            <div class="col-6">
+                                <button class="trade-button btn-sell w-100" onclick="executeTrade('sell')">
+                                    <i class="fas fa-arrow-down me-2"></i>Sell
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI Signals & Stats -->
+            <div class="col-lg-4">
+                <!-- Portfolio Stats -->
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <h5 class="card-title"><i class="fas fa-wallet me-2"></i>Portfolio</h5>
+                        <div class="stat-box">
+                            <div class="stat-value text-success" id="portfolioValue">$50,000</div>
+                            <div class="stat-label">Total Value</div>
+                        </div>
+                        <hr>
+                        <div class="row text-center">
+                            <div class="col-6">
+                                <div class="stat-value" style="font-size: 1.5rem;" id="goldHoldings">0 oz</div>
+                                <div class="stat-label">Gold Holdings</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="stat-value text-warning" style="font-size: 1.5rem;" id="profitLoss">$0</div>
+                                <div class="stat-label">P&L</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Signal -->
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title"><i class="fas fa-brain me-2"></i>AI Trading Signal</h5>
+                        <div id="aiSignalContainer"></div>
+                        <small class="text-secondary">
+                            <i class="fas fa-info-circle me-1"></i>
+                            AI analyzes market trends, momentum, and volatility
+                        </small>
+                    </div>
+                </div>
+
+                <!-- Trade History -->
+                <div class="card mt-4">
+                    <div class="card-body">
+                        <h5 class="card-title"><i class="fas fa-history me-2"></i>Recent Trades</h5>
+                        <div class="trade-history" id="tradeHistory">
+                            <p class="text-center text-secondary mt-4">No trades yet</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.3.0/chart.umd.min.js"></script>
+    <script>
+        // Mock API and Trading Bot Logic
+        const TradingBot = {
+            basePrice: 2650,
+            currentPrice: 2650,
+            cash: 50000,
+            goldHoldings: 0,
+            trades: [],
+            priceHistory: [],
+            chart: null,
+            isRunning: false,
+            autoTrading: false,
+            lastSignal: null,
+            priceInterval: null,
+            signalInterval: null,
+            
+            init() {
+                this.setupChart();
+                this.updateStatusIndicator();
+            },
+            
+            setupChart() {
+                const ctx = document.getElementById('priceChart').getContext('2d');
+                this.priceHistory = Array(20).fill(this.basePrice);
+                
+                this.chart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: this.priceHistory.map((_, i) => ''),
+                        datasets: [{
+                            label: 'Gold Price',
+                            data: this.priceHistory,
+                            borderColor: '#ffd700',
+                            backgroundColor: 'rgba(255, 215, 0, 0.1)',
+                            borderWidth: 3,
+                            tension: 0.4,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false }
+                        },
+                        scales: {
+                            y: {
+                                grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                                ticks: { color: '#8b92b8' }
+                            },
+                            x: {
+                                grid: { display: false },
+                                ticks: { display: false }
+                            }
+                        }
+                    }
+                });
+            },
+            
+            start() {
+                if (this.isRunning) return;
+                
+                this.isRunning = true;
+                this.startPriceUpdates();
+                this.generateAISignal();
+                this.signalInterval = setInterval(() => this.generateAISignal(), 15000);
+                this.updateStatusIndicator();
+                
+                // Hide start button, show price display
+                document.getElementById('startContainer').style.display = 'none';
+                document.getElementById('priceDisplay').style.display = 'block';
+            },
+            
+            stop() {
+                if (!this.isRunning) return;
+                
+                this.isRunning = false;
+                
+                // Clear intervals
+                if (this.priceInterval) {
+                    clearInterval(this.priceInterval);
+                    this.priceInterval = null;
+                }
+                
+                if (this.signalInterval) {
+                    clearInterval(this.signalInterval);
+                    this.signalInterval = null;
+                }
+                
+                this.updateStatusIndicator();
+                
+                // Show start button, hide price display
+                document.getElementById('priceDisplay').style.display = 'none';
+                document.getElementById('startContainer').style.display = 'block';
+                
+                // Clear AI signal
+                document.getElementById('aiSignalContainer').innerHTML = `
+                    <div class="text-center text-secondary py-4">
+                        <i class="fas fa-pause-circle fa-3x mb-3"></i>
+                        <p>Bot stopped. Start the bot to receive AI signals.</p>
+                    </div>
+                `;
+            },
+            
+            updateStatusIndicator() {
+                const indicator = document.getElementById('statusIndicator');
+                const statusText = document.getElementById('statusText');
+                
+                if (this.isRunning) {
+                    indicator.className = 'status-indicator status-active';
+                    statusText.textContent = 'AI Engine Active';
+                } else {
+                    indicator.className = 'status-indicator status-inactive';
+                    statusText.textContent = 'Bot Inactive - Click Start to Begin';
+                }
+            },
+            
+            startPriceUpdates() {
+                this.priceInterval = setInterval(() => {
+                    const change = (Math.random() - 0.5) * 5;
+                    this.currentPrice += change;
+                    this.priceHistory.push(this.currentPrice);
+                    this.priceHistory.shift();
+                    
+                    this.updateUI();
+                    this.chart.data.datasets[0].data = this.priceHistory;
+                    this.chart.update('none');
+                }, 2000);
+            },
+            
+            updateUI() {
+                const priceEl = document.getElementById('currentPrice');
+                const changeEl = document.getElementById('priceChange');
+                
+                priceEl.textContent = `$${this.currentPrice.toFixed(2)}`;
+                
+                const change = this.currentPrice - this.basePrice;
+                const changePercent = (change / this.basePrice * 100).toFixed(2);
+                const isUp = change >= 0;
+                
+                changeEl.className = `price-change ${isUp ? 'price-up' : 'price-down'}`;
+                changeEl.innerHTML = `
+                    <i class="fas fa-arrow-${isUp ? 'up' : 'down'}"></i>
+                    ${isUp ? '+' : ''}$${change.toFixed(2)} (${changePercent}%)
+                `;
+                
+                const totalValue = this.cash + (this.goldHoldings * this.currentPrice);
+                const pl = totalValue - 50000;
+                
+                document.getElementById('portfolioValue').textContent = `$${totalValue.toFixed(2)}`;
+                document.getElementById('goldHoldings').textContent = `${this.goldHoldings.toFixed(2)} oz`;
+                
+                const plEl = document.getElementById('profitLoss');
+                plEl.textContent = `${pl >= 0 ? '+' : ''}$${pl.toFixed(2)}`;
+                plEl.className = `stat-value ${pl >= 0 ? 'text-success' : 'text-danger'}`;
+            },
+            
+            generateAISignal() {
+                const momentum = this.priceHistory[this.priceHistory.length - 1] - 
+                               this.priceHistory[this.priceHistory.length - 5];
+                const volatility = Math.abs(momentum);
+                
+                let signal, confidence, recommendation;
+                
+                if (momentum > 3) {
+                    signal = 'BUY';
+                    confidence = Math.min(95, 70 + volatility * 2);
+                    recommendation = 'Strong bullish momentum detected. Consider buying.';
+                } else if (momentum < -3) {
+                    signal = 'SELL';
+                    confidence = Math.min(95, 70 + volatility * 2);
+                    recommendation = 'Bearish trend identified. Consider selling.';
+                } else {
+                    signal = 'HOLD';
+                    confidence = 65;
+                    recommendation = 'Market consolidating. Wait for clearer signals.';
+                }
+                
+                this.lastSignal = signal;
+                
+                const signalClass = signal === 'BUY' ? 'signal-buy' : 
+                                   signal === 'SELL' ? 'signal-sell' : 'signal-hold';
+                
+                document.getElementById('aiSignalContainer').innerHTML = `
+                    <div class="ai-signal ${signalClass}">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold fs-4">${signal}</span>
+                            <span class="badge bg-secondary">${confidence.toFixed(0)}% Confidence</span>
+                        </div>
+                        <p class="mb-0">${recommendation}</p>
+                        ${this.autoTrading ? '<small class="text-warning"><i class="fas fa-robot me-1"></i>Auto-trading enabled</small>' : ''}
+                    </div>
+                `;
+                
+                // Execute auto trade if enabled
+                if (this.autoTrading && confidence > 75) {
+                    this.executeAutoTrade(signal);
+                }
+            },
+            
+            executeAutoTrade(signal) {
+                const amount = parseFloat(document.getElementById('tradeAmount').value);
+                
+                if (signal === 'BUY') {
+                    const cost = amount * this.currentPrice;
+                    if (this.cash >= cost) {
+                        this.cash -= cost;
+                        this.goldHoldings += amount;
+                        this.addTrade('buy', amount, this.currentPrice, true);
+                    }
+                } else if (signal === 'SELL') {
+                    if (this.goldHoldings >= amount) {
+                        const revenue = amount * this.currentPrice;
+                        this.cash += revenue;
+                        this.goldHoldings -= amount;
+                        this.addTrade('sell', amount, this.currentPrice, true);
+                    }
+                }
+                
+                this.updateUI();
+            },
+            
+            executeTrade(type) {
+                if (!this.isRunning) {
+                    alert('Please start the bot first!');
+                    return;
+                }
+                
+                const amount = parseFloat(document.getElementById('tradeAmount').value);
+                const cost = amount * this.currentPrice;
+                
+                if (type === 'buy') {
+                    if (this.cash >= cost) {
+                        this.cash -= cost;
+                        this.goldHoldings += amount;
+                        this.addTrade(type, amount, this.currentPrice);
+                    } else {
+                        alert('Insufficient funds!');
+                    }
+                } else {
+                    if (this.goldHoldings >= amount) {
+                        this.cash += cost;
+                        this.goldHoldings -= amount;
+                        this.addTrade(type, amount, this.currentPrice);
+                    } else {
+                        alert('Insufficient gold holdings!');
+                    }
+                }
+                
+                this.updateUI();
+            },
+            
+            addTrade(type, amount, price, isAuto = false) {
+                const trade = {
+                    type,
+                    amount,
+                    price,
+                    time: new Date().toLocaleTimeString(),
+                    isAuto
+                };
+                
+                this.trades.unshift(trade);
+                this.updateTradeHistory();
+            },
+            
+            updateTradeHistory() {
+                const historyEl = document.getElementById('tradeHistory');
+                
+                if (this.trades.length === 0) {
+                    historyEl.innerHTML = '<p class="text-center text-secondary mt-4">No trades yet</p>';
+                    return;
+                }
+                
+                historyEl.innerHTML = this.trades.slice(0, 10).map(trade => `
+                    <div class="trade-item" style="border-color: ${trade.type === 'buy' ? '#00ff88' : '#ff3366'}">
+                        <div class="d-flex justify-content-between">
+                            <span class="fw-bold text-uppercase">${trade.type}</span>
+                            <span>${trade.time}</span>
+                        </div>
+                        <div class="text-secondary">
+                            ${trade.amount.toFixed(2)} oz @ $${trade.price.toFixed(2)}
+                        </div>
+                    </div>
+                `).join('');
+            }
+        };
+        
+        function executeTrade(type) {
+            TradingBot.executeTrade(type);
+        }
+        
+        function startBot() {
+            TradingBot.start();
+        }
+        
+        function stopBot() {
+            TradingBot.stop();
+        }
+        
+        // Initialize the trading bot
+        TradingBot.init();
+    </script>
+</body>
+</html>
